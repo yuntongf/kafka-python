@@ -3,9 +3,9 @@ import socket  # noqa: F401
 
 
 async def handle_conn(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-    sz = bytes(4)  # hardcoded
-    header = bytes(7)
-    resp = sz[-4:] + header[-4:]
+    sz = int.to_bytes(0, length=4, byteorder="big")  # hardcoded
+    header = int.to_bytes(7, length=4, byteorder="big")
+    resp = sz + header
     writer.write(resp)
 
     writer.close()
