@@ -36,12 +36,7 @@ class Response:
         tag_buffer = b"\x00"
 
         return (
-            corr_id_raw
-            + err_code_raw
-            + self.body
-            + tag_buffer
-            + throttle_time_ms_raw
-            + tag_buffer
+            corr_id_raw + err_code_raw + self.body + throttle_time_ms_raw + tag_buffer
         )
 
 
@@ -50,12 +45,13 @@ class ApiVersionEntry:
     api_key: int
     min_version: int
     max_version: int
+    tagged: bytes = b"\x00"
 
     def to_bytes(self) -> bytes:
         api_key_raw = int.to_bytes(self.api_key, 2, "big")
-        min_raw = int.to_bytes(self.api_key, 2, "big")
-        max_raw = int.to_bytes(self.api_key, 2, "big")
-        return api_key_raw + min_raw + max_raw
+        min_raw = int.to_bytes(self.min_version, 2, "big")
+        max_raw = int.to_bytes(self.max_version, 2, "big")
+        return api_key_raw + min_raw + max_raw + self.tagged
 
 
 class ApiVersionBody:
@@ -65,7 +61,7 @@ class ApiVersionBody:
         ]
 
     def to_bytes(self) -> bytes:
-        n = len(self.entries)
+        n = len(self.entries) + 1
         length_raw = int.to_bytes(n, 1, "big")
         raw = length_raw
         for e in self.entries:
