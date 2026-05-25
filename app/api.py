@@ -5,6 +5,7 @@ from typing import Callable
 from app import serialize
 from app.parse import Parser
 from app.serialize import Serializer
+from app.topic import Metadata, Topic
 
 
 @dataclass(kw_only=True)
@@ -30,7 +31,6 @@ class Request:
 @dataclass(kw_only=True)
 class Response:
     corr_id: int
-    err_code: int
 
     def to_bytes(self) -> bytes:
         raw = self.get_msg()
@@ -46,30 +46,11 @@ class Response:
 
 @dataclass(kw_only=True)
 class ErrorResponse(Response):
+    err_code: int
+
     def get_msg(self) -> bytes:
         serializer = Serializer().integer(self.corr_id, 4).integer(self.err_code, 2)
 
-        return serializer.raw
-
-
-@dataclass
-class Topic:
-    name: str
-    id: int = 0
-    is_internal: bool = False
-    partitions: list = field(default_factory=list)
-    topic_authorized_operations: int = 0
-
-    def to_bytes(self) -> bytes:
-        partitions_raw = b"\x01"
-        serializer = (
-            Serializer()
-            .string(self.name)
-            .integer(self.id, 16)
-            .integer(int(self.is_internal), 1)
-            .raw_bytes(partitions_raw)
-            .integer(self.topic_authorized_operations, 4)
-        )
         return serializer.raw
 
 
@@ -80,10 +61,7 @@ class DescribeTopicPartitionsResponse(Response):
     throttle_time_ms: int = 0
 
     def get_msg(self) -> bytes:
-        topics_raw = b""
-        for topic in self.topics:
-            topics_raw += topic.to_bytes()
-        topics_raw += b"\x00"
+        topics_raw = b"".join(topic.to_bytes() for topic in self.topics)
 
         serializer = (
             Serializer()
@@ -91,7 +69,6 @@ class DescribeTopicPartitionsResponse(Response):
             .raw_bytes(b"\x00")
             .integer(self.throttle_time_ms, 4)
             .integer(len(self.topics) + 1, 1)
-            .integer(self.err_code, 2)
             .raw_bytes(topics_raw)
             .raw_bytes(self.next_cursor)
             .raw_bytes(b"\x00")
@@ -101,6 +78,7 @@ class DescribeTopicPartitionsResponse(Response):
 
 @dataclass(kw_only=True)
 class ApiVersionResponse(Response):
+    err_code: int
     body: bytes = b""
     throttle_time_ms: int = 0
 
@@ -116,7 +94,12 @@ class ApiVersionResponse(Response):
         return serializer.raw
 
 
-ApiHandler = Callable[[Request], Response]
+@dataclass
+class Ctx:
+    metadata: Metadata
+
+
+ApiHandler = Callable[[Request, Ctx], Response]
 
 
 @dataclass
@@ -131,11 +114,11 @@ API_REGISTRY = ApiRegistry()
 def api(api_key: int, min_version: int = 0, max_version: int = 0):
     def decorator(fn: ApiHandler):
         @wraps(fn)
-        def guarded_fn(req: Request) -> Response:
+        def guarded_fn(req: Request, ctx: Ctx) -> Response:
             mn, mx = API_REGISTRY.versions[api_key]
             if req.api_version < mn or req.api_version > mx:
                 return ErrorResponse(corr_id=req.corr_id, err_code=35)
-            return fn(req)
+            return fn(req, ctx)
 
         if api_key not in API_REGISTRY.versions:
             API_REGISTRY.versions[api_key] = (min_version, max_version)
@@ -161,7 +144,7 @@ class ApiVersionEntry:
 
 
 @api(api_key=18, min_version=0, max_version=4)
-def handle_api_version(req: Request) -> Response:
+def handle_api_version(req: Request, ctx: Ctx) -> Response:
     n = len(API_REGISTRY.versions) + 1
     length_raw = int.to_bytes(n, 1, "big")
     raw = length_raw
@@ -176,19 +159,16 @@ def handle_api_version(req: Request) -> Response:
 
 
 @api(api_key=75)
-def handle_describe_topic_partitions(req: Request) -> Response:
-    print(f"{req.body!r}")
+def handle_describe_topic_partitions(req: Request, ctx: Ctx) -> Response:
     parser = Parser(req.body)
     client_id_len = parser.parse_int(n=2)
-    print("client id len is: ", client_id_len)
-    client_id = parser.parse_byte(n=client_id_len)
-    print(client_id)
+    _ = parser.parse_byte(n=client_id_len)
     parser.parse_byte(1)
-    topics = parser.parse_compact_array()
-    partition_limit = parser.parse_int(n=4)
-    cursor = parser.parse_byte(1)
+    topic_reqs = parser.parse_compact_array()
+    _ = parser.parse_int(n=4)  # partition limit
+    _ = parser.parse_byte(1)  # cursor
     parser.parse_tagged_fileds()
 
     return DescribeTopicPartitionsResponse(
-        corr_id=req.corr_id, err_code=3, topics=[Topic(name=topic) for topic in topics]
+        corr_id=req.corr_id, topics=ctx.metadata.get_topics(topic_reqs)
     )

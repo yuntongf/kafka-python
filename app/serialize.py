@@ -17,3 +17,8 @@ class Serializer:
 
     def raw_bytes(self, content: bytes):
         return Serializer(self.raw + content)
+
+    def compact_int32_array(self, arr: list[int]) -> "Serializer":
+        length_raw = int.to_bytes(len(arr) + 1, 1, "big")
+        items_raw = b"".join(int.to_bytes(x, 4, "big") for x in arr)
+        return Serializer(self.raw + length_raw + items_raw)
