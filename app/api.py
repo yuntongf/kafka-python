@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from functools import wraps
 from typing import Callable
 
 
@@ -56,22 +57,21 @@ API_REGISTRY = ApiRegistry()
 
 
 def api(api_key: int, min_version: int = 0, max_version: int = 0):
-    def wrapper(fn: ApiHandler):
-        if api_key not in API_REGISTRY.versions:
-            API_REGISTRY.versions[api_key] = (min_version, max_version)
-            API_REGISTRY.handlers[api_key] = fn
-
-        def wraps(req: Request) -> Response:
-            if req.api_key not in API_REGISTRY.versions:
-                return Response(corr_id=req.corr_id, err_code=35)
-            min_version, max_version = API_REGISTRY.versions[api_key]
-            if req.api_version < min_version or req.api_version > max_version:
+    def decorator(fn: ApiHandler):
+        @wraps(fn)
+        def guarded_fn(req: Request) -> Response:
+            mn, mx = API_REGISTRY.versions[api_key]
+            if req.api_version < mn or req.api_version > mx:
                 return Response(corr_id=req.corr_id, err_code=35)
             return fn(req)
 
-        return wraps
+        if api_key not in API_REGISTRY.versions:
+            API_REGISTRY.versions[api_key] = (min_version, max_version)
+            API_REGISTRY.handlers[api_key] = guarded_fn
 
-    return wrapper
+        return guarded_fn
+
+    return decorator
 
 
 @dataclass
