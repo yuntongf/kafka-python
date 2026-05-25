@@ -80,22 +80,23 @@ def handle_request(req: Request) -> Response | None:
 
 async def handle_conn(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
     # read request
-    req_sz_raw = await reader.readexactly(4)
-    req_sz = int.from_bytes(req_sz_raw, "big")
-    msg_raw = await reader.readexactly(req_sz)
-    req = await Request.from_bytes(msg_raw)
+    while req_sz_raw := await reader.readexactly(4):
+        req_sz = int.from_bytes(req_sz_raw, "big")
+        msg_raw = await reader.readexactly(req_sz)
+        req = await Request.from_bytes(msg_raw)
 
-    # handle request
-    resp = handle_request(req)
-    if resp is None:
-        raise RuntimeError("No response available")
+        # handle request
+        resp = handle_request(req)
+        if resp is None:
+            raise RuntimeError("No response available")
 
-    # build response
-    resp_raw = resp.to_bytes()
-    resp_sz = int.to_bytes(len(resp_raw), length=4, byteorder="big")
-    resp = resp_sz + resp_raw
+        # build response
+        resp_raw = resp.to_bytes()
+        resp_sz = int.to_bytes(len(resp_raw), length=4, byteorder="big")
+        resp = resp_sz + resp_raw
 
-    writer.write(resp)
+        writer.write(resp)
+
     writer.close()
     await writer.wait_closed()
 
