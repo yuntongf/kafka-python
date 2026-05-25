@@ -1,25 +1,36 @@
 import asyncio
-import socket  # noqa: F401
+from dataclasses import dataclass
+
+
+@dataclass
+class Msg:
+    sz: int
+    # request_api_key: int
+    # request_api_version: int
+    # correlation_id: int
+    header: bytes
+
+
+async def read_msg(reader: asyncio.StreamReader) -> Msg:
+    raw_sz = await reader.readexactly(4)
+    sz = int.from_bytes(raw_sz, "big")
+    header = await reader.readexactly(sz)
+    return Msg(sz, header)
 
 
 async def handle_conn(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    msg = await read_msg(reader)
+    corr_id_raw = msg.header[4:8]
+
     sz = int.to_bytes(0, length=4, byteorder="big")  # hardcoded
-    header = int.to_bytes(7, length=4, byteorder="big")
-    resp = sz + header
+    resp = sz + corr_id_raw
     writer.write(resp)
 
     writer.close()
-    await writer.drain()
+    await writer.wait_closed()
 
 
 async def main():
-    # You can use print statements as follows for debugging,
-    # they'll be visible when running tests.
-    print("Logs from your program will appear here!")
-
-    # TODO: Uncomment the code below to pass the first stage
-    #
-
     server = await asyncio.start_server(
         handle_conn, "localhost", 9092, reuse_address=True
     )
