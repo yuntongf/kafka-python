@@ -51,16 +51,16 @@ class Partition:
         return serializer.raw
 
 
-@dataclass
+@dataclass(order=True)
 class Topic:
     # in file
     name: str
-    topic_id: bytes = int.to_bytes(0, 16, "big")
+    topic_id: bytes = field(default=int.to_bytes(0, 16, "big"), compare=False)
     # not in topic record file
-    err_code: int = 0
-    is_internal: bool = False
-    partitions: list[Partition] = field(default_factory=list)
-    topic_authorized_operations: int = 0
+    err_code: int = field(default=0, compare=False)
+    is_internal: bool = field(default=False, compare=False)
+    partitions: list[Partition] = field(default_factory=list, compare=False)
+    topic_authorized_operations: int = field(default=0, compare=False)
 
     def to_bytes(self) -> bytes:
         partitions_raw = int.to_bytes(len(self.partitions) + 1, 1, "big")
@@ -130,6 +130,7 @@ class Metadata:
                 res.append(self.topics[req])
             else:
                 res.append(Topic(name=req, err_code=3))
+        res.sort()
         return res
 
 
