@@ -25,17 +25,61 @@ class Request:
 @dataclass(kw_only=True)
 class Response:
     corr_id: int
-    err_code: int
+    err_code: int = 0
+    body: bytes = b""
+    throttle_time_ms: int = 0
 
     def to_bytes(self) -> bytes:
         corr_id_raw = int.to_bytes(self.corr_id, 4, "big")
         err_code_raw = int.to_bytes(self.err_code, 2, "big")
-        return corr_id_raw + err_code_raw
+        throttle_time_ms_raw = int.to_bytes(self.throttle_time_ms, 4, "big")
+        tag_buffer = b"\x00"
+
+        return (
+            corr_id_raw
+            + err_code_raw
+            + self.body
+            + tag_buffer
+            + throttle_time_ms_raw
+            + tag_buffer
+        )
 
 
-def handle_request(req: Request) -> Response:
-    # if req.api_key == 18:
-    return Response(corr_id=req.corr_id, err_code=35)
+@dataclass
+class ApiVersionEntry:
+    api_key: int
+    min_version: int
+    max_version: int
+
+    def to_bytes(self) -> bytes:
+        api_key_raw = int.to_bytes(self.api_key, 2, "big")
+        min_raw = int.to_bytes(self.api_key, 2, "big")
+        max_raw = int.to_bytes(self.api_key, 2, "big")
+        return api_key_raw + min_raw + max_raw
+
+
+class ApiVersionBody:
+    def __init__(self):
+        self.entries: list[ApiVersionEntry] = [
+            ApiVersionEntry(api_key=18, min_version=0, max_version=4)
+        ]
+
+    def to_bytes(self) -> bytes:
+        n = len(self.entries)
+        length_raw = int.to_bytes(n, 1, "big")
+        raw = length_raw
+        for e in self.entries:
+            raw += e.to_bytes()
+        return raw
+
+
+def handle_request(req: Request) -> Response | None:
+    if req.api_key == 18:
+        if 0 <= req.api_version <= 4:
+            body = ApiVersionBody()
+            return Response(corr_id=req.corr_id, err_code=0, body=body.to_bytes())
+        else:
+            return Response(corr_id=req.corr_id, err_code=35)
 
 
 async def handle_conn(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
@@ -47,10 +91,12 @@ async def handle_conn(reader: asyncio.StreamReader, writer: asyncio.StreamWriter
 
     # handle request
     resp = handle_request(req)
+    if resp is None:
+        raise RuntimeError("No response available")
 
     # build response
     resp_raw = resp.to_bytes()
-    resp_sz = int.to_bytes(len(resp_raw), length=4, byteorder="big")  # hardcoded
+    resp_sz = int.to_bytes(len(resp_raw), length=4, byteorder="big")
     resp = resp_sz + resp_raw
 
     writer.write(resp)
