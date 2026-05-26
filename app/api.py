@@ -77,6 +77,15 @@ class DescribeTopicPartitionsResponse(Response):
 
 
 @dataclass(kw_only=True)
+class FetchResponse(Response):
+    err_code: int
+
+    def get_msg(self) -> bytes:
+        serializer = Serializer().integer(self.corr_id, 4).integer(self.err_code, 2)
+        return serializer.raw
+
+
+@dataclass(kw_only=True)
 class ApiVersionResponse(Response):
     err_code: int
     body: bytes = b""
@@ -172,3 +181,10 @@ def handle_describe_topic_partitions(req: Request, ctx: Ctx) -> Response:
     return DescribeTopicPartitionsResponse(
         corr_id=req.corr_id, topics=ctx.metadata.get_topics(topic_reqs)
     )
+
+
+@api(api_key=1, max_version=16)
+def handle_fetch(req: Request, ctx: Ctx) -> Response:
+    parser = Parser(req.body)
+
+    return FetchResponse(corr_id=req.corr_id, err_code=0)

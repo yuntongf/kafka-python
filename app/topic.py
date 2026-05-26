@@ -5,25 +5,11 @@ from app.serialize import Serializer
 
 TOPIC_RECORD = 2
 PARTITION_RECORD = 3
-# bytes between the batchLength field and the recordsCount field in a v2 record batch:
-# partitionLeaderEpoch(4) + magic(1) + crc(4) + attributes(2) + lastOffsetDelta(4)
-# + baseTimestamp(8) + maxTimestamp(8) + producerId(8) + producerEpoch(2) + baseSequence(4)
 RECORD_BATCH_HEADER_MIDDLE = 45
 
 
 @dataclass
 class Partition:
-    # error_code	INT16	Error code (0 for valid partitions)
-    # partition_index	INT32	The partition ID
-    # leader_id	INT32	The broker ID hosting this partition
-    # leader_epoch	INT32	The leader epoch
-    # replica_nodes	COMPACT_ARRAY	Array of replica broker IDs
-    # isr_nodes	COMPACT_ARRAY	Array of in-sync replica broker IDs
-    # eligible_leader_replicas	COMPACT_ARRAY	Array of eligible leader replica broker IDs
-    # last_known_elr	COMPACT_ARRAY	Array of last known eligible leader replicas
-    # offline_replicas	COMPACT_ARRAY	Array of offline replica broker IDs
-    # TAG_BUFFER	TAGGED_FIELDS	Tagged fields
-
     err_code: int
     partition_index: int
     leader_id: int
